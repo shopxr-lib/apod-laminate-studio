@@ -5,6 +5,7 @@
       "name": "dev",
       "runtimeExecutable": "/Users/jasonlimantoro/.nvm/versions/node/v22.22.0/bin/node",
       "runtimeArgs": ["node_modules/vite/bin/vite.js", "dev", "--port", "5173", "--strictPort"],
+      "env": { "LOVABLE_PREVIEW_HOST": "apod.sg" },
       "port": 5173,
       "autoPort": false
     }
