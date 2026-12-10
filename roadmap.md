@@ -1,0 +1,16 @@
+# APOD delivery
+- [x] Change pattern references to APOD-### without renumbering; verified signed-in admin, collection, studio, legacy links and WhatsApp sample requests
+- [x] Wardrobe View physical size set to 1500 × 2100 mm, photo corrected so the pattern renders undistorted
+- [x] Wardrobe View using the supplied bedroom photo, physical-scale SVG and live colour sync; verified framing, sample matching and all three views at desktop/mobile widths
+- [x] Smart palette generator, architectural themes and layer locks
+- [x] Verify generated colours, locked CMYK and both live previews
+- [x] Curated palette library, non-destructive preview/apply, admin palette editing and pattern mappings
+- [x] Verify palette production specifications, public visibility and authenticated admin flow — previously verified; remaining test type error corrected
+- [x] Full production panel, movable sample selection and linked mini preview
+- [x] Catalogue and live colour studio using original patterns
+- [x] Accurate sample scales and WhatsApp production specifications
+- [x] Secure admin login, pattern upload implementation and private masters
+- [x] About, contact and page metadata
+- [x] Customer flow, desktop/mobile visual checks, automated tests and anonymous master-access protection
+- [x] Authenticated admin upload verification — jaketan@admira.sg approved as admin; upload, private master storage and duplicate-code rejection verified end-to-end
+- [x] Approved SEO sitemap: router-derived public pages, robots reference and preview verification — HTTP 200 XML, three tests pass; reaches the live site on next publish

@@ -1,0 +1,2 @@
+ALTER TABLE public.patterns ADD COLUMN categories text[] NOT NULL DEFAULT '{}';
+ALTER TABLE public.patterns ADD CONSTRAINT patterns_categories_valid CHECK (categories <@ ARRAY['Floral','Geometric','Artistic','Arabic','Heritage','Mineral']::text[]);

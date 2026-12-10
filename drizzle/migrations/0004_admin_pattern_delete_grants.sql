@@ -1,0 +1,1 @@
+GRANT DELETE ON public.patterns, public.pattern_masters, public.pattern_palette_mappings TO authenticated;
