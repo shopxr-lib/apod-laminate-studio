@@ -1,7 +1,7 @@
-import { useEffect, useId, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Pattern } from '@/lib/apod';
-import { doorViewBox } from '@/lib/room';
-import { wardrobeViewBox } from '@/lib/wardrobe';
+import { artworkView, resolutionStep, tileSize, viewTransform, type ArtworkScale } from '@/lib/artwork-view';
+import { requestTile, type Tile } from '@/lib/tile-raster';
 import { thumbUrl } from './pattern-thumb';
 // One request per drawing URL, shared by every preview on the page.
 type Entry={promise:Promise<string>;progress:number|null;listeners:Set<(p:number|null)=>void>};
@@ -16,19 +16,10 @@ function loadSvg(url:string,onProgress?:(p:number|null)=>void){
   entry.promise.catch(()=>svgCache.delete(url));svgCache.set(url,entry);e=entry;}
  if(onProgress){onProgress(e.progress);e.listeners.add(onProgress);e.promise.finally(()=>e!.listeners.delete(onProgress)).catch(()=>{});}
  return e.promise;}
-// Shared, reference-counted recoloured tile images, keyed by drawing + colours.
-const svgIds=new Map<string,number>();
-function svgId(s:string){let id=svgIds.get(s);if(id===undefined){id=svgIds.size+1;svgIds.set(s,id);}return id;}
-const tiles=new Map<string,{url:string;refs:number}>();
-function acquireTile(key:string,svg:string,colors:string[]){
- let t=tiles.get(key);
- if(!t){const bounds=svg.match(/viewBox="([^"]+)"/)?.[1]??'0 0 3458.27 6803.15';
-  const body=svg.replace(/var\(--area-(\d+),\s*([^)]+)\)/g,(_,i,f)=>colors[Number(i)]||f).replace(/<svg\s[^>]*>/,`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${bounds}" preserveAspectRatio="none">`);
-  t={url:URL.createObjectURL(new Blob([body],{type:'image/svg+xml'})),refs:0};tiles.set(key,t);}
- t.refs++;return t.url;}
-function releaseTile(key:string){const t=tiles.get(key);if(!t)return;t.refs--;if(t.refs<=0){tiles.delete(key);setTimeout(()=>URL.revokeObjectURL(t.url),1000);}}
-export function Artwork({pattern,colors,scale='collection',position={x:0,y:0},className='',showStatus=false}:{pattern:Pattern;colors?:string[];scale?:string;position?:{x:number;y:number};className?:string;showStatus?:boolean}) {
- const instanceId=useId().replace(/[^a-zA-Z0-9]/g,'');
+
+// The drawing is rasterised once per colour set into a shared bitmap (see tile-raster); each preview only repaints
+// that bitmap onto its own canvas, so switching views, moving the sample and zooming never re-render the vector drawing.
+export function Artwork({pattern,colors,scale='collection',position={x:0,y:0},className='',showStatus=false}:{pattern:Pattern;colors?:string[];scale?:ArtworkScale;position?:{x:number;y:number};className?:string;showStatus?:boolean}) {
  const [svg,setSvg]=useState(pattern.display_svg??'');
  const [failed,setFailed]=useState(false);
  const [attempt,setAttempt]=useState(0);
@@ -37,18 +28,39 @@ export function Artwork({pattern,colors,scale='collection',position={x:0,y:0},cl
  const palette=(colors??pattern.layers.map(l=>l.color)).join(',');
  const [debounced,setDebounced]=useState(palette);
  useEffect(()=>{const t=setTimeout(()=>setDebounced(palette),150);return()=>clearTimeout(t);},[palette]);
- const [tileUrl,setTileUrl]=useState('');
- useEffect(()=>{if(!svg){setTileUrl('');return;}const key=`${svgId(svg)}|${debounced}`;setTileUrl(acquireTile(key,svg,debounced.split(',')));return()=>releaseTile(key);},[svg,debounced]);
- if(showStatus&&!svg)return <div className={`artwork artwork-status ${className}`} role={failed?'alert':'status'}>{failed?<><p>This design's preview couldn't be loaded.</p><button type="button" onClick={()=>setAttempt(a=>a+1)}>Try again</button></>:<>{thumbUrl(pattern)&&<img className="artwork-placeholder" src={thumbUrl(pattern)!} alt=""/>}<div className="artwork-meter" role="progressbar" aria-label="Loading drawing" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress??undefined}><span>{progress===null?'Loading detailed drawing…':progress>=100?'Preparing drawing…':`Loading detailed drawing · ${progress}%`}</span><div className="artwork-meter-track"><div className={`artwork-meter-fill ${progress===null||progress>=100?'is-indeterminate':''}`} style={{width:`${progress===null||progress>=100?100:Math.max(3,progress)}%`}}/></div></div></>}</div>;
- const bounds=svg.match(/viewBox="([^"]+)"/)?.[1]?.split(/[\s,]+/).map(Number)??[0,0,3458.27,6803.15];
- const width=bounds[2]??3458.27;const height=bounds[3]??6803.15;
-  const physical=scale==='actual'?300:scale==='compressed'?1800:1200;
-  const surface=scale==='wardrobe'?wardrobeViewBox(width,height):scale==='door'?doorViewBox(width,height):null;
-  const vw=surface?surface.width:width*physical/1200;const vh=surface?surface.height:scale==='production'?height:height*physical/2400;
- const x=scale==='actual'?position.x*width/1200:0;const y=scale==='actual'?position.y*height/2400:0;
- const tileId=`tile-${instanceId}`;
- const aspect=scale==='collection'?'xMidYMid slice':'none';
- // The drawing is referenced as one shared image (not inlined shapes), so each preview costs a lightweight image instead of a full copy of the vector tree.
- const display=svg&&tileUrl?`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x} ${y} ${vw} ${vh}" preserveAspectRatio="${aspect}"><defs><pattern id="${tileId}" width="${width}" height="${height}" patternUnits="userSpaceOnUse"><image href="${tileUrl}" x="0" y="0" width="${width}" height="${height}" preserveAspectRatio="none"/></pattern></defs><rect x="${x}" y="${y}" width="${vw}" height="${vh}" fill="url(#${tileId})"/></svg>`:'';
- return <div className={`artwork ${className}`} aria-label={`${pattern.name} artwork`} role="img" dangerouslySetInnerHTML={{__html:display}}/>;
+
+ const canvas=useRef<HTMLCanvasElement>(null);
+ const [size,setSize]=useState({width:0,height:0});
+ useLayoutEffect(()=>{const el=canvas.current;if(!el)return;
+  const measure=()=>{const r=el.getBoundingClientRect();const dpr=window.devicePixelRatio||1;const next={width:Math.round(r.width*dpr),height:Math.round(r.height*dpr)};setSize(s=>s.width===next.width&&s.height===next.height?s:next);};
+  measure();const ro=new ResizeObserver(measure);ro.observe(el);return()=>ro.disconnect();},[]);
+
+ const tile=useMemo(()=>svg?tileSize(svg):null,[svg]);
+ const view=useMemo(()=>tile?artworkView(tile,scale,{x:position.x,y:position.y}):null,[tile,scale,position.x,position.y]);
+ const transform=useMemo(()=>view&&size.width&&size.height?viewTransform(view,size.width,size.height):null,[view,size.width,size.height]);
+ const resolution=transform?resolutionStep(Math.max(transform.sx,transform.sy)):0;
+
+ const [bitmap,setBitmap]=useState<Tile|null>(null);
+ useEffect(()=>{if(!svg)setBitmap(null);},[svg]);
+ useEffect(()=>{if(!svg||!resolution)return;return requestTile(svg,debounced.split(','),resolution,setBitmap);},[svg,debounced,resolution]);
+
+ const pattern2d=useRef<{source:HTMLCanvasElement;fill:CanvasPattern}|null>(null);
+ useLayoutEffect(()=>{const el=canvas.current;if(!el||!tile||!view||!transform)return;
+  if(el.width!==size.width)el.width=size.width;if(el.height!==size.height)el.height=size.height;
+  const ctx=el.getContext('2d');if(!ctx)return;
+  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,el.width,el.height);
+  if(!bitmap)return;
+  if(pattern2d.current?.source!==bitmap.canvas){const fill=ctx.createPattern(bitmap.canvas,'repeat');if(!fill)return;pattern2d.current={source:bitmap.canvas,fill};}
+  const {fill}=pattern2d.current;
+  fill.setTransform(new DOMMatrix([bitmap.period.width/bitmap.canvas.width,0,0,bitmap.period.height/bitmap.canvas.height,0,0]));
+  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+  ctx.setTransform(transform.sx,0,0,transform.sy,transform.tx,transform.ty);
+  ctx.fillStyle=fill;ctx.fillRect(view.x,view.y,view.width,view.height);
+ },[bitmap,size.width,size.height,tile,view,transform]);
+
+ const ready=Boolean(svg&&bitmap);
+ return <>
+  <div className={`artwork ${className}`} aria-label={`${pattern.name} artwork`} role="img"><canvas ref={canvas} aria-hidden="true"/></div>
+  {showStatus&&!ready&&<div className="artwork artwork-status artwork-overlay" role={failed?'alert':'status'}>{failed?<><p>This design's preview couldn't be loaded.</p><button type="button" onClick={()=>setAttempt(a=>a+1)}>Try again</button></>:<>{thumbUrl(pattern)&&<img className="artwork-placeholder" src={thumbUrl(pattern)!} alt=""/>}<div className="artwork-meter" role="progressbar" aria-label="Loading drawing" aria-valuemin={0} aria-valuemax={100} aria-valuenow={svg?100:progress??undefined}><span>{!svg&&progress!==null&&progress<100?`Loading detailed drawing · ${progress}%`:svg||progress!==null?'Preparing drawing…':'Loading detailed drawing…'}</span><div className="artwork-meter-track"><div className={`artwork-meter-fill ${svg||progress===null||progress>=100?'is-indeterminate':''}`} style={{width:`${svg||progress===null||progress>=100?100:Math.max(3,progress)}%`}}/></div></div></>}</div>}
+ </>;
 }

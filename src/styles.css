@@ -182,7 +182,7 @@ button { font-family: inherit; }
 .pattern-grid {display:grid;grid-template-columns:1fr 1fr;gap:35px;}
 .pattern-image {position:relative;aspect-ratio:1.4;overflow:hidden;background:var(--muted);}
 .artwork {width:100%;height:100%;overflow:hidden;}
-.artwork>svg {display:block;width:100%;height:100%;}
+.artwork>svg,.artwork>canvas {display:block;width:100%;height:100%;}
 .pattern-image .artwork {transition:transform .6s;}
 .artwork-label {position:absolute;left:18px;bottom:17px;color:var(--primary-foreground);background:var(--primary);font-size:8px;letter-spacing:1.5px;padding:7px 9px;}
 .artwork-open {position:absolute;right:16px;top:16px;border-radius:50%;height:32px;width:32px;background:var(--background);}
@@ -244,7 +244,7 @@ button { font-family: inherit; }
 .room-photo {position:absolute;inset:0;background-repeat:no-repeat;}
 .room-door,.room-handle {position:absolute;}
 .room-door .artwork {position:absolute;inset:0;}
-.room-door .artwork svg {width:100%;height:100%;display:block;}
+.room-door .artwork svg,.room-door .artwork canvas {width:100%;height:100%;display:block;}
 .room-shade {position:absolute;inset:0;mix-blend-mode:multiply;opacity:.85;pointer-events:none;}
 .room-handle {pointer-events:none;mix-blend-mode:multiply;}
 .preview-note {font-size:10px;color:var(--muted-foreground);text-align:center;margin:7px 0;}
@@ -396,6 +396,7 @@ input[type=range] {accent-color:var(--primary);flex:1;}
 .studio-page .room-preview .preview-note,.studio-page .production-preview .preview-note {text-align:center;margin-top:10px;}
 .artwork-status {display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;height:100%;background:var(--muted);color:var(--muted-foreground);font-size:12px;text-align:center;padding:16px;}
 .artwork-status {position:relative;}
+.artwork-overlay {position:absolute;inset:0;z-index:1;}
 .artwork-placeholder {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.6;}
 .artwork-meter {position:relative;z-index:1;width:min(280px,80%);display:flex;flex-direction:column;gap:8px;padding:14px 16px;background:var(--background);color:var(--foreground);border:1px solid var(--border);box-shadow:0 8px 24px color-mix(in oklab,var(--foreground) 12%,transparent);}
 .artwork-meter-track {height:6px;background:var(--muted);overflow:hidden;}
