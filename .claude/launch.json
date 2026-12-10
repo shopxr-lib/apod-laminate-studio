@@ -4,8 +4,9 @@
     {
       "name": "dev",
       "runtimeExecutable": "/Users/jasonlimantoro/.nvm/versions/node/v22.22.0/bin/node",
-      "runtimeArgs": ["node_modules/vite/bin/vite.js", "dev"],
-      "port": 8080
+      "runtimeArgs": ["node_modules/vite/bin/vite.js", "dev", "--port", "5173", "--strictPort"],
+      "port": 5173,
+      "autoPort": false
     }
   ]
 }
