@@ -1,0 +1,12 @@
+# Netlify build for the TanStack Start app (server-rendered through a Netlify Function).
+# Deploys run from GitHub Actions (.github/workflows/main.yml) with `netlify deploy --build`.
+[build]
+  command = "bun run build"
+  publish = "dist"
+
+[build.environment]
+  # Outside Lovable's sandbox the Nitro preset is ours to choose; this emits
+  # .netlify/functions-internal/server alongside the static files in dist.
+  NITRO_PRESET = "netlify"
+  # Supabase's realtime client needs Node 22+ (native WebSocket) on the server.
+  NODE_VERSION = "22"
